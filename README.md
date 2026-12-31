@@ -4,7 +4,7 @@
 
 **Multi-source Aviation Data Analytics and Intelligence Platform**
 
-本项目整合美国航班运行、机场设施和历史天气资料，开展航班到达延误分析、分类预测、模型解释和机场网络分析。当前已完成 Step 0 工程骨架、Step 1 三源数据读取与清洗，以及 Step 2 时空融合和安全特征。详细目标和进度见 [`docs/开发文档.md`](docs/开发文档.md)。
+本项目整合美国航班运行、机场设施和历史天气资料，开展航班到达延误分析、分类预测、模型解释和机场网络分析。当前已完成 Step 0 工程骨架、Step 1 三源数据读取与清洗，Step 2 时空融合和安全特征、Step 3 探索分析与质量审计，以及 Step 4 模型训练和比较。详细目标和进度见 [`docs/开发文档.md`](docs/开发文档.md)。
 
 ## 环境要求
 
@@ -68,6 +68,17 @@ uv sync --extra dev
 ```
 
 审计报告、可读汇总、缺失统计和概览图分别写入 `outputs/metrics/step3_eda_audit.json`、`step3_eda_summary.csv`、`step3_missingness.csv` 和 `outputs/figures/step3_eda_overview.png`。天气分组只作描述性比较。连续数值分布用于核验和查看，不应用未说明依据的阈值自动贴异常标签。
+
+## 运行 Step 4 模型训练与评估
+
+比较逻辑回归、随机森林和 LightGBM 特征消融组。默认对训练集按固定随机种子抽取最多 100 万条记录，所有模型使用同一训练样本；验证集和测试集使用全量记录。模型和 F1 阈值仅依据验证集选择，测试集只用于最终模型评估：
+
+```powershell
+.\.venv\Scripts\python.exe -m howitdelays.cli train-models
+```
+
+可通过 `--train-sample-rows 0` 使用完整训练集。运行后会在 `outputs/metrics` 生成模型比较、消融、逐月指标、特征清单和 JSON 报告，在 `outputs/figures` 生成 ROC/PR 图，并在 `artifacts/models` 保存可重载模型。这些运行产物由 Git 忽略。
+
 ## 运行测试
 
 ```powershell

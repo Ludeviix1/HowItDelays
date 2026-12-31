@@ -9,6 +9,7 @@ from howitdelays.config import CONFIG
 from howitdelays.eda import run_eda_audit
 from howitdelays.features import run_feature_engineering
 from howitdelays.ingest import run_ingestion
+from howitdelays.modeling import run_model_training
 
 
 def inspect_dataset(dataset_dir: Path) -> tuple[bool, list[str]]:
@@ -69,6 +70,19 @@ def main() -> int:
     )
     eda_parser.add_argument("--output-dir", type=Path, default=CONFIG.project_root / "outputs")
 
+    model_parser = subparsers.add_parser(
+        "train-models", help="compare Step 4 models and evaluate the selected model on test"
+    )
+    model_parser.add_argument(
+        "--processed-dir", type=Path, default=CONFIG.project_root / "data" / "processed"
+    )
+    model_parser.add_argument("--output-dir", type=Path, default=CONFIG.project_root / "outputs")
+    model_parser.add_argument(
+        "--train-sample-rows",
+        type=int,
+        default=1_000_000,
+        help="fixed-seed maximum training rows per model; use 0 for all training rows",
+    )
     args = parser.parse_args()
 
     if args.command == "audit-eda":
@@ -79,6 +93,13 @@ def main() -> int:
         print(f"All Step 3 checks passed: {report['passed']}")
         return 0 if report["passed"] else 1
 
+    if args.command == "train-models":
+        report = run_model_training(args.processed_dir, args.output_dir, args.train_sample_rows)
+        print(f"Step 4 report: {args.output_dir / 'metrics' / 'step4_model_report.json'}")
+        print(f"Selected configuration: {report['selected_configuration']}")
+        print(f"Test F1: {report['test_evaluation']['f1']:.4f}")
+        print(f"Test PR-AUC: {report['test_evaluation']['pr_auc_average_precision']:.4f}")
+        return 0
     if args.command == "build-features":
         report = run_feature_engineering(args.processed_dir)
         print(
