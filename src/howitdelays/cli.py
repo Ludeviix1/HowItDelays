@@ -7,6 +7,7 @@ from pathlib import Path
 
 from howitdelays.config import CONFIG
 from howitdelays.eda import run_eda_audit
+from howitdelays.explain import run_shap_explanations
 from howitdelays.features import run_feature_engineering
 from howitdelays.ingest import run_ingestion
 from howitdelays.modeling import run_model_training
@@ -83,6 +84,22 @@ def main() -> int:
         default=1_000_000,
         help="fixed-seed maximum training rows per model; use 0 for all training rows",
     )
+    explain_parser = subparsers.add_parser(
+        "explain-model", help="generate Step 5 SHAP global and local explanations"
+    )
+    explain_parser.add_argument(
+        "--processed-dir", type=Path, default=CONFIG.project_root / "data" / "processed"
+    )
+    explain_parser.add_argument("--output-dir", type=Path, default=CONFIG.project_root / "outputs")
+    explain_parser.add_argument(
+        "--sample-rows",
+        type=int,
+        default=20_000,
+        help="fixed-seed maximum number of test rows to explain",
+    )
+    explain_parser.add_argument(
+        "--top-features", type=int, default=20, help="maximum features shown in each plot/case"
+    )
     args = parser.parse_args()
 
     if args.command == "audit-eda":
@@ -99,6 +116,16 @@ def main() -> int:
         print(f"Selected configuration: {report['selected_configuration']}")
         print(f"Test F1: {report['test_evaluation']['f1']:.4f}")
         print(f"Test PR-AUC: {report['test_evaluation']['pr_auc_average_precision']:.4f}")
+        return 0
+    if args.command == "explain-model":
+        report = run_shap_explanations(
+            args.processed_dir, args.output_dir, args.sample_rows, args.top_features
+        )
+        print(f"Selected configuration: {report['selected_configuration']}")
+        print(f"Explained test rows: {report['sample_rows']:,}")
+        print(f"Features: {report['feature_count']}; local cases: {report['case_count']}")
+        print(f"Global importance: {report['global_csv']}")
+        print(f"Case explanations: {report['cases_json']}")
         return 0
     if args.command == "build-features":
         report = run_feature_engineering(args.processed_dir)

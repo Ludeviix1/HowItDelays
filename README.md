@@ -92,3 +92,13 @@ uv sync --extra dev
 ## 数据与 Git
 
 原始资料保存在仓库外的 `../Dataset`，不提交到 Git。`data/processed`、`outputs`、`artifacts` 中的生成文件同样默认忽略。仓库只跟踪代码、配置、轻量文档、测试和必要的目录占位文件。
+
+## 运行 Step 5 模型解释
+
+Step 5 加载 Step 4 选出的模型，从测试集以固定种子抽取最多 20,000 条记录，生成全局 SHAP 排名、蜂群图、条形图和 3 个代表性局部解释。模型及图表产物由 Git 忽略，可按需重建。
+
+```powershell
+.\.venv\Scripts\python.exe -m howitdelays.cli explain-model
+```
+
+产物位于 `outputs/metrics/shap_global.csv`、`outputs/metrics/shap_cases.json` 和 `outputs/figures/shap_*.png`。JSON 记录模型摘要、特征顺序、抽样规则、分类阈值和局部贡献。SHAP 贡献以正类原始 log-odds 表示，预测概率单独记录。
