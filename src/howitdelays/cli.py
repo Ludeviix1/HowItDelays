@@ -6,8 +6,9 @@ import argparse
 from pathlib import Path
 
 from howitdelays.config import CONFIG
-from howitdelays.ingest import run_ingestion
+from howitdelays.eda import run_eda_audit
 from howitdelays.features import run_feature_engineering
+from howitdelays.ingest import run_ingestion
 
 
 def inspect_dataset(dataset_dir: Path) -> tuple[bool, list[str]]:
@@ -41,7 +42,9 @@ def main() -> int:
         "check-data", help="check expected source folders without modifying source data"
     )
     check_parser.add_argument(
-        "--dataset-dir", type=Path, default=CONFIG.dataset_dir,
+        "--dataset-dir",
+        type=Path,
+        default=CONFIG.dataset_dir,
         help="source dataset directory (default: sibling ../Dataset)",
     )
     ingest_parser = subparsers.add_parser(
@@ -56,11 +59,31 @@ def main() -> int:
         "--processed-dir", type=Path, default=CONFIG.project_root / "data" / "processed"
     )
 
+    eda_parser = subparsers.add_parser(
+        "audit-eda", help="summarize Step 2 data and run Step 3 quality audits"
+    )
+    eda_parser.add_argument(
+        "--processed-dir",
+        type=Path,
+        default=CONFIG.project_root / "data" / "processed",
+    )
+    eda_parser.add_argument("--output-dir", type=Path, default=CONFIG.project_root / "outputs")
+
     args = parser.parse_args()
+
+    if args.command == "audit-eda":
+        report = run_eda_audit(args.processed_dir, args.output_dir)
+        print(f"Step 3 report: {args.output_dir / 'metrics' / 'step3_eda_audit.json'}")
+        print(f"Eligible flights audited: {report['rows']:,}")
+        print(f"Overall arrival delay rate: {report['overall_delay_rate_pct']:.4f}%")
+        print(f"All Step 3 checks passed: {report['passed']}")
+        return 0 if report["passed"] else 1
 
     if args.command == "build-features":
         report = run_feature_engineering(args.processed_dir)
-        print(f"Step 2 report: {CONFIG.project_root / 'outputs' / 'metrics' / 'step2_fusion_report.json'}")
+        print(
+            f"Step 2 report: {CONFIG.project_root / 'outputs' / 'metrics' / 'step2_fusion_report.json'}"
+        )
         print(f"Eligible flights: {report['eligible_rows_written']:,}")
         print(f"Weather match rate: {report['weather_match_rate']:.6%}")
         print(f"Weather unmatched rows: {report['weather_unmatched_rows']:,}")
@@ -69,7 +92,9 @@ def main() -> int:
 
     if args.command == "ingest":
         report = run_ingestion(args.dataset_dir)
-        print(f"Step 1 report: {CONFIG.project_root / 'outputs' / 'metrics' / 'step1_ingest_report.json'}")
+        print(
+            f"Step 1 report: {CONFIG.project_root / 'outputs' / 'metrics' / 'step1_ingest_report.json'}"
+        )
         print(f"BTS rows: {report['bts']['rows']:,}")
         print(f"Airports: {report['airports']['canonical_airports']:,}")
         print(f"Weather rows: {report['weather']['rows']:,}")

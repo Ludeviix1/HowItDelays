@@ -59,6 +59,15 @@ uv sync --extra dev
 
 全量航班表写入 `data/processed/flights_model.parquet`，报告和特征字典分别写入 `outputs/metrics/step2_fusion_report.json` 与 `outputs/metrics/feature_dictionary.json`。历史天气为观测资料，不代表当时可获得的天气预报。
 
+## 运行 Step 3 探索分析与质量审计
+
+在 Step 2 建模表生成后运行。该命令使用 DuckDB 汇总 Parquet，不会把全量航班表载入 pandas：
+
+```powershell
+.\.venv\Scripts\python.exe -m howitdelays.cli audit-eda
+```
+
+审计报告、可读汇总、缺失统计和概览图分别写入 `outputs/metrics/step3_eda_audit.json`、`step3_eda_summary.csv`、`step3_missingness.csv` 和 `outputs/figures/step3_eda_overview.png`。天气分组只作描述性比较。连续数值分布用于核验和查看，不应用未说明依据的阈值自动贴异常标签。
 ## 运行测试
 
 ```powershell
