@@ -4,7 +4,7 @@
 
 **Multi-source Aviation Data Analytics and Intelligence Platform**
 
-本项目整合美国航班运行、机场设施和历史天气资料，开展航班到达延误分析、分类预测、模型解释和机场网络分析。当前已完成 Step 0 工程骨架和 Step 1 三源数据读取与清洗。详细目标和进度见 [`docs/开发文档.md`](docs/开发文档.md)。
+本项目整合美国航班运行、机场设施和历史天气资料，开展航班到达延误分析、分类预测、模型解释和机场网络分析。当前已完成 Step 0 工程骨架、Step 1 三源数据读取与清洗，以及 Step 2 时空融合和安全特征。详细目标和进度见 [`docs/开发文档.md`](docs/开发文档.md)。
 
 ## 环境要求
 
@@ -48,6 +48,16 @@ uv sync --extra dev
 ```
 
 详细结果写入 `outputs/metrics/step1_ingest_report.json`。
+
+## 运行 Step 2 特征构建
+
+在完成 Step 1 后执行以下命令。程序按批次处理航班，只使用严格早于预测时点的出发机场历史天气，并输出 UTC 时间、固定数据切分、标签及泄漏审计报告：
+
+```powershell
+.\.venv\Scripts\howitdelays.exe build-features
+```
+
+全量航班表写入 `data/processed/flights_model.parquet`，报告和特征字典分别写入 `outputs/metrics/step2_fusion_report.json` 与 `outputs/metrics/feature_dictionary.json`。历史天气为观测资料，不代表当时可获得的天气预报。
 
 ## 运行测试
 

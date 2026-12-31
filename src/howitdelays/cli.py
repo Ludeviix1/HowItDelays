@@ -7,6 +7,7 @@ from pathlib import Path
 
 from howitdelays.config import CONFIG
 from howitdelays.ingest import run_ingestion
+from howitdelays.features import run_feature_engineering
 
 
 def inspect_dataset(dataset_dir: Path) -> tuple[bool, list[str]]:
@@ -48,7 +49,23 @@ def main() -> int:
     )
     ingest_parser.add_argument("--dataset-dir", type=Path, default=CONFIG.dataset_dir)
 
+    feature_parser = subparsers.add_parser(
+        "build-features", help="fuse Step 1 outputs into a leakage-audited modeling table"
+    )
+    feature_parser.add_argument(
+        "--processed-dir", type=Path, default=CONFIG.project_root / "data" / "processed"
+    )
+
     args = parser.parse_args()
+
+    if args.command == "build-features":
+        report = run_feature_engineering(args.processed_dir)
+        print(f"Step 2 report: {CONFIG.project_root / 'outputs' / 'metrics' / 'step2_fusion_report.json'}")
+        print(f"Eligible flights: {report['eligible_rows_written']:,}")
+        print(f"Weather match rate: {report['weather_match_rate']:.6%}")
+        print(f"Weather unmatched rows: {report['weather_unmatched_rows']:,}")
+        print(f"Leakage blacklist intersection: {report['leakage_blacklist_intersection']}")
+        return 0 if not report["leakage_blacklist_intersection"] else 1
 
     if args.command == "ingest":
         report = run_ingestion(args.dataset_dir)
