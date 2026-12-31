@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "howitdelays"
+version = "0.1.0"
+description = "Multi-source aviation delay analytics and airport network analysis platform"
+readme = "README.md"
+requires-python = ">=3.11,<3.13"
+dependencies = [
+  "duckdb>=1.1,<2",
+  "lightgbm>=4.5,<5",
+  "matplotlib>=3.9,<4",
+  "networkx>=3.4,<4",
+  "pandas>=2.2,<3",
+  "pyarrow>=18,<25",
+  "scikit-learn>=1.5,<2",
+  "shap>=0.46,<0.52",
+  "streamlit>=1.40,<2",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.3,<9"]
+
+[project.scripts]
+howitdelays = "howitdelays.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 100
