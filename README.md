@@ -4,7 +4,7 @@
 
 **Multi-source Aviation Data Analytics and Intelligence Platform**
 
-本项目整合美国航班运行、机场设施和历史天气资料，开展航班到达延误分析、分类预测、模型解释和机场网络分析。当前已完成 Step 0 工程骨架、Step 1 三源数据读取与清洗，Step 2 时空融合和安全特征、Step 3 探索分析与质量审计，以及 Step 4 模型训练和比较。详细目标和进度见 [`docs/开发文档.md`](docs/开发文档.md)。
+本项目整合美国航班运行、机场设施和历史天气资料，开展航班到达延误分析、分类预测、模型解释和机场网络分析。当前已完成 Step 0–7，覆盖数据清洗、时空融合、质量审计、模型训练和解释、机场网络分析与 Streamlit 演示系统。详细目标和进度见 [`docs/开发文档.md`](docs/开发文档.md)。
 
 ## 环境要求
 
@@ -102,3 +102,13 @@ Step 5 加载 Step 4 选出的模型，从测试集以固定种子抽取最多 2
 ```
 
 产物位于 `outputs/metrics/shap_global.csv`、`outputs/metrics/shap_cases.json` 和 `outputs/figures/shap_*.png`。JSON 记录模型摘要、特征顺序、抽样规则、分类阈值和局部贡献。SHAP 贡献以正类原始 log-odds 表示，预测概率单独记录。
+
+## 启动 Step 7 分析演示系统
+
+在已完成 Step 1–6 并生成对应结果产物的环境中，从仓库根目录启动本地界面：
+
+```powershell
+.\.venv\Scripts\python.exe -m streamlit run streamlit_app.py
+```
+
+Streamlit 会在终端显示本地访问地址。界面包括航空运行总览、延误分析、模型评估、模型解释和机场网络五个页面。页面仅读取 `outputs/metrics`、`outputs/network` 和 `outputs/figures` 中的现成结果，不会在启动或切换页面时重新训练模型。若缺少某一步产物，页面会说明缺失路径和对应重建命令。
