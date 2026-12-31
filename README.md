@@ -112,3 +112,26 @@ Step 5 加载 Step 4 选出的模型，从测试集以固定种子抽取最多 2
 ```
 
 Streamlit 会在终端显示本地访问地址。界面包括航空运行总览、延误分析、模型评估、模型解释和机场网络五个页面。页面仅读取 `outputs/metrics`、`outputs/network` 和 `outputs/figures` 中的现成结果，不会在启动或切换页面时重新训练模型。若缺少某一步产物，页面会说明缺失路径和对应重建命令。
+
+
+## Full rebuild from source data
+
+After installing dependencies and placing `Dataset` beside the repository, run these commands from the repository root in order. Each step creates local inputs for later steps. Model training and SHAP plotting can take time depending on the machine.
+
+```powershell
+.\.venv\Scripts\python.exe -m howitdelays.cli check-data
+.\.venv\Scripts\python.exe -m howitdelays.cli ingest
+.\.venv\Scripts\python.exe -m howitdelays.cli build-features
+.\.venv\Scripts\python.exe -m howitdelays.cli audit-eda
+.\.venv\Scripts\python.exe -m howitdelays.cli train-models
+.\.venv\Scripts\python.exe -m howitdelays.cli explain-model
+.\.venv\Scripts\python.exe -m howitdelays.cli analyze-network
+.\.venv\Scripts\python.exe -m pytest
+.\.venv\Scripts\python.exe -m streamlit run streamlit_app.py
+```
+
+The current ERI and ESC weather files contain rows with inconsistent field counts. The recovery parser retains parseable rows and reports skipped malformed rows. Review `malformed_rows_skipped`, `recovery_parser_files`, and per-file status in `outputs/metrics/step1_ingest_report.json`. Source files remain read-only.
+
+## Experiment scope and limitations
+
+The project uses historical flight data and weather observations from January 2025 through October 2026. Historical observations are not equivalent to forecasts available when flights were scheduled. Test metrics describe offline performance on the configured time split and do not establish real-time capability or future generalization. Weather-group analysis is descriptive, and airport-removal results are structural sensitivity simulations based on historical routes. Avoid causal claims in the thesis and presentation.

@@ -57,7 +57,15 @@ def test_run_ingestion_writes_small_fixture_and_report(tmp_path: Path, monkeypat
     with gzip.open(weather, "wt", encoding="utf-8") as stream:
         stream.write("iata,time,temperature_2m\nPBI,2025-01-01T00:00,20.1\nPBI,2025-01-01T00:00,20.1\n")
     with gzip.open(meteo / "ATL_2025.csv.gz", "wt", encoding="utf-8") as stream:
-        stream.write("iata,time,temperature_2m\nATL,2025-01-01T00:00,5.5\n")
+        stream.write(
+            "iata,time,temperature_2m\n"
+            "ATL,2025-01-01T00:00,5.5\n"
+            "ATL,2025-01-01T01:00,6.0,unexpected-field\n"
+        )
+    atl_weather = meteo / "ATL_2025.csv.gz"
+    compressed = bytearray(atl_weather.read_bytes())
+    compressed[-8] ^= 1  # damage the gzip CRC while leaving the CSV payload intact
+    atl_weather.write_bytes(compressed)
     (dataset / "OpenMeteo" / "manifest.jsonl").write_text(
         json.dumps({"iata": "PBI", "status": 200}) + "\n" + json.dumps({"iata": "ATL", "status": 429}) + "\n",
         encoding="utf-8",
@@ -71,6 +79,9 @@ def test_run_ingestion_writes_small_fixture_and_report(tmp_path: Path, monkeypat
     assert report["airports"]["canonical_airports"] == 2
     assert report["airports"]["alias_duplicates_collapsed"] == 1
     assert report["weather"]["rows"] == 2
+    assert report["weather"]["malformed_rows_skipped"] == 1
+    assert sum(item.get("malformed_rows_skipped", 0) for item in report["weather"]["files"]) == 1
+    assert report["weather"]["recovery_parser_files"] == ["OpenMeteo\\raw\\ATL_2025.csv.gz"]
     assert report["weather"]["duplicate_rows_removed"] == 1
     assert report["weather"]["airport_codes_without_weather_file"] == []
     assert len(report["weather"]["manifest_non_200_attempts"]) == 1

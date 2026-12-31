@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import csv
 import gzip
+import io
+import zlib
 import json
 import zipfile
 from collections import defaultdict
@@ -186,6 +188,38 @@ def _write_airports(dataset_dir: Path, output_dir: Path) -> dict[str, Any]:
             "output": str(target.relative_to(CONFIG.project_root))}
 
 
+def _decompress_gzip_payload_without_trailer_validation(path: Path) -> bytes:
+    """Recover CSV payload when a gzip trailer checksum is damaged."""
+    raw = path.read_bytes()
+    if len(raw) < 18 or raw[:3] != b"\x1f\x8b\x08":
+        raise ValueError("not a supported gzip stream")
+    flags = raw[3]
+    if flags & 0xE0:
+        raise ValueError("gzip stream uses reserved flags")
+    offset = 10
+    if flags & 0x04:
+        if offset + 2 > len(raw):
+            raise ValueError("truncated gzip extra-field header")
+        extra_length = int.from_bytes(raw[offset : offset + 2], "little")
+        offset += 2 + extra_length
+    for flag in (0x08, 0x10):
+        if flags & flag:
+            terminator = raw.find(b"\0", offset)
+            if terminator < 0:
+                raise ValueError("truncated gzip optional text field")
+            offset = terminator + 1
+    if flags & 0x02:
+        offset += 2
+    compressed = raw[offset:-8]
+    if not compressed:
+        raise ValueError("gzip stream has no compressed payload")
+    inflater = zlib.decompressobj(-zlib.MAX_WBITS)
+    payload = inflater.decompress(compressed) + inflater.flush()
+    if not inflater.eof:
+        raise ValueError("truncated deflate payload")
+    return payload
+
+
 def _write_weather(dataset_dir: Path, output_dir: Path) -> dict[str, Any]:
     root = dataset_dir / "OpenMeteo"
     files = sorted(root.rglob("*.csv.gz"))
@@ -200,14 +234,35 @@ def _write_weather(dataset_dir: Path, output_dir: Path) -> dict[str, Any]:
     writer = None
     file_reports = []
     total_rows = total_duplicates = total_missing = total_bad_times = 0
+    total_malformed_rows = 0
     missing_by_column: dict[str, int] = defaultdict(int)
     weather_airports: set[str] = set()
     minimum, maximum = None, None
     try:
         for path in files:
             item: dict[str, Any] = {"file": str(path.relative_to(dataset_dir)), "status": "ok"}
+            malformed_rows: list[dict[str, int]] = []
+            malformed_count = 0
             try:
-                frame = pd.read_csv(path, compression="gzip", low_memory=False, dtype="string")
+                def capture_malformed_row(fields: list[str]) -> None:
+                    nonlocal malformed_count
+                    malformed_count += 1
+                    if len(malformed_rows) < 10:
+                        malformed_rows.append({"observed_fields": len(fields)})
+                    return None
+
+                used_recovery_parser = False
+                try:
+                    frame = pd.read_csv(path, compression="gzip", low_memory=False, dtype="string")
+                except (OSError, EOFError, pd.errors.ParserError) as source_error:
+                    payload = _decompress_gzip_payload_without_trailer_validation(path)
+                    frame = pd.read_csv(
+                        io.BytesIO(payload),
+                        dtype="string",
+                        engine="python",
+                        on_bad_lines=capture_malformed_row,
+                    )
+                    used_recovery_parser = True
                 frame.columns = [str(column).strip() for column in frame.columns]
                 missing_cols = WEATHER_REQUIRED - set(frame.columns)
                 if missing_cols:
@@ -240,12 +295,15 @@ def _write_weather(dataset_dir: Path, output_dir: Path) -> dict[str, Any]:
                 rows = len(frame)
                 weather_airports.update(frame["airport_iata"].dropna().astype(str).unique())
                 item.update(rows=rows, duplicate_rows_removed=duplicates, missing_values=missing,
-                            invalid_timestamps=bad_times,
+                            invalid_timestamps=bad_times, malformed_rows_skipped=malformed_count,
+                            malformed_row_samples=malformed_rows,
+                            used_recovery_parser=used_recovery_parser,
                             airport=frame["airport_iata"].dropna().iloc[0] if frame["airport_iata"].notna().any() else None)
                 total_rows += rows
                 total_duplicates += duplicates
                 total_missing += missing
                 total_bad_times += bad_times
+                total_malformed_rows += malformed_count
             except Exception as exc:
                 item.update(status="error", error=f"{type(exc).__name__}: {exc}")
             file_reports.append(item)
@@ -254,7 +312,11 @@ def _write_weather(dataset_dir: Path, output_dir: Path) -> dict[str, Any]:
             writer.close()
     return {"files": file_reports, "file_count": len(files), "rows": total_rows,
             "duplicate_rows_removed": total_duplicates, "missing_values": total_missing,
-            "invalid_timestamps": total_bad_times, "time_min_utc": minimum, "time_max_utc": maximum,
+            "invalid_timestamps": total_bad_times, "malformed_rows_skipped": total_malformed_rows,
+            "recovery_parser_files": [
+                item["file"] for item in file_reports if item.get("used_recovery_parser")
+            ],
+            "time_min_utc": minimum, "time_max_utc": maximum,
             "missing_values_by_column": dict(missing_by_column),
             "manifest_status_counts": dict(status_counts), "manifest_parse_errors": manifest_errors,
             "manifest_file_count": len(manifest_rows),
