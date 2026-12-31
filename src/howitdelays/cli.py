@@ -6,6 +6,7 @@ import argparse
 from pathlib import Path
 
 from howitdelays.config import CONFIG
+from howitdelays.ingest import run_ingestion
 
 
 def inspect_dataset(dataset_dir: Path) -> tuple[bool, list[str]]:
@@ -42,7 +43,25 @@ def main() -> int:
         "--dataset-dir", type=Path, default=CONFIG.dataset_dir,
         help="source dataset directory (default: sibling ../Dataset)",
     )
+    ingest_parser = subparsers.add_parser(
+        "ingest", help="clean BTS, OurAirports, and Open-Meteo sources into Parquet"
+    )
+    ingest_parser.add_argument("--dataset-dir", type=Path, default=CONFIG.dataset_dir)
+
     args = parser.parse_args()
+
+    if args.command == "ingest":
+        report = run_ingestion(args.dataset_dir)
+        print(f"Step 1 report: {CONFIG.project_root / 'outputs' / 'metrics' / 'step1_ingest_report.json'}")
+        print(f"BTS rows: {report['bts']['rows']:,}")
+        print(f"Airports: {report['airports']['canonical_airports']:,}")
+        print(f"Weather rows: {report['weather']['rows']:,}")
+        errors = sum(
+            item.get("status") == "error"
+            for section_name in ("bts", "weather")
+            for item in report[section_name]["files"]
+        )
+        return 1 if errors else 0
 
     if args.command == "check-data":
         success, lines = inspect_dataset(args.dataset_dir.expanduser().resolve())
