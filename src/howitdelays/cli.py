@@ -11,6 +11,7 @@ from howitdelays.explain import run_shap_explanations
 from howitdelays.features import run_feature_engineering
 from howitdelays.ingest import run_ingestion
 from howitdelays.modeling import run_model_training
+from howitdelays.network import run_airport_network
 
 
 def inspect_dataset(dataset_dir: Path) -> tuple[bool, list[str]]:
@@ -100,6 +101,15 @@ def main() -> int:
     explain_parser.add_argument(
         "--top-features", type=int, default=20, help="maximum features shown in each plot/case"
     )
+    network_parser = subparsers.add_parser(
+        "analyze-network", help="generate Step 6 airport-network metrics and resilience curves"
+    )
+    network_parser.add_argument(
+        "--processed-dir", type=Path, default=CONFIG.project_root / "data" / "processed"
+    )
+    network_parser.add_argument("--output-dir", type=Path, default=CONFIG.project_root / "outputs")
+    network_parser.add_argument("--random-repeats", type=int, default=100)
+    network_parser.add_argument("--seed", type=int, default=CONFIG.random_seed)
     args = parser.parse_args()
 
     if args.command == "audit-eda":
@@ -116,6 +126,14 @@ def main() -> int:
         print(f"Selected configuration: {report['selected_configuration']}")
         print(f"Test F1: {report['test_evaluation']['f1']:.4f}")
         print(f"Test PR-AUC: {report['test_evaluation']['pr_auc_average_precision']:.4f}")
+        return 0
+    if args.command == "analyze-network":
+        report = run_airport_network(
+            args.processed_dir, args.output_dir, args.random_repeats, args.seed
+        )
+        print(f"Step 6 report: {args.output_dir / 'metrics' / 'step6_network_report.json'}")
+        print(f"Airports: {report['node_count']:,}; directed routes: {report['directed_edge_count']:,}")
+        print(f"Random-removal repeats: {report['random_removal']['repeats']}")
         return 0
     if args.command == "explain-model":
         report = run_shap_explanations(
